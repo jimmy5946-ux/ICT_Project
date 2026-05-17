@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Heart Rate Monitor — Real-Time Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0a0c0f;
+    --surface:  #111418;
+    --surface2: #181c22;
+    --border:   rgba(255,255,255,0.07);
+    --border2:  rgba(255,255,255,0.13);
+    --text:     #e8eaf0;
+    --muted:    #7a8090;
+    --green:    #2ecc8f;
+    --yellow:   #f0b429;
+    --red:      #e84040;
+    --purple:   #8b7cf8;
+    --font-display: 'Syne', sans-serif;
+    --font-mono:    'DM Mono', monospace;
+  }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    min-height: 100vh;
+  }
+
+  /* ── Layout ──────────────────────────────── */
+  .shell {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 4rem;
+  }
+
+  /* ── Header ──────────────────────────────── */
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 2.5rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1.25rem;
+  }
+  .header-left h1 {
+    font-family: var(--font-display);
+    font-size: 1.6rem;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    line-height: 1;
+  }
+  .header-left p {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 5px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+  .conn-dot {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+  }
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+  }
+  .dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); animation: blink 1.4s infinite; }
+  .dot.error { background: var(--red); }
+  @keyframes blink { 0%,100%{ opacity:1 } 50%{ opacity:0.3 } }
+
+  /* ── Metric cards ────────────────────────── */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 1.75rem;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.1rem;
+  }
+  .card-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .card-val {
+    font-family: var(--font-display);
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1;
+    transition: color 0.4s;
+  }
+  .card-sub {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 5px;
+  }
+
+  /* ── Status banner ───────────────────────── */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.85rem 1.25rem;
+    margin-bottom: 1.75rem;
+    transition: border-color 0.4s;
+  }
+  .status-icon {
+    font-size: 1.4rem;
+    line-height: 1;
+  }
+  .status-text { flex: 1; }
+  .status-title {
+    font-family: var(--font-display);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .status-desc {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .status-badge {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-weight: 500;
+  }
+  .badge-NORMAL    { background: rgba(46,204,143,0.15); color: var(--green); border: 1px solid rgba(46,204,143,0.3); }
+  .badge-WARNING   { background: rgba(240,180,41,0.15);  color: var(--yellow); border: 1px solid rgba(240,180,41,0.3); }
+  .badge-EMERGENCY { background: rgba(232,64,64,0.15);   color: var(--red);    border: 1px solid rgba(232,64,64,0.4); animation: pulse-border 0.7s infinite alternate; }
+  @keyframes pulse-border { from { border-color: rgba(232,64,64,0.3); } to { border-color: rgba(232,64,64,0.9); } }
+
+  /* ── Chart area ──────────────────────────── */
+  .chart-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem 1.25rem 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+  }
+  .chart-title {
+    font-family: var(--font-display);
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+  }
+  .legend {
+    display: flex;
+    gap: 14px;
+    font-size: 10px;
+    color: var(--muted);
+    flex-wrap: wrap;
+  }
+  .leg { display: flex; align-items: center; gap: 5px; }
+  .leg-line { width: 16px; height: 2px; display: inline-block; border-radius: 1px; }
+  .leg-dot  { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  .chart-wrap { position: relative; height: 300px; }
+
+  /* ── Controls ────────────────────────────── */
+  .controls-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+  }
+  .controls-title {
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 1rem;
+  }
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+  }
+  .ctrl {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .ctrl-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .ctrl-row span { color: var(--text); }
+  input[type=range] {
+    width: 100%;
+    accent-color: var(--purple);
+    cursor: pointer;
+  }
+
+  /* ── Event log ───────────────────────────── */
+  .log-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+  }
+  .log-title {
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.85rem;
+  }
+  .log-table { width: 100%; border-collapse: collapse; }
+  .log-table th {
+    font-size: 10px;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--muted);
+    text-align: left;
+    padding: 0 8px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .log-table td {
+    padding: 7px 8px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+  }
+  .log-table tr:last-child td { border-bottom: none; }
+  .tag {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-weight: 500;
+  }
+  .tag-orig { background: rgba(46,204,143,0.12); color: var(--green); }
+  .tag-recv { background: rgba(139,124,248,0.15); color: var(--purple); }
+  .tag-lost { background: rgba(122,128,144,0.15); color: var(--muted); }
+
+  .no-data {
+    text-align: center;
+    padding: 3rem 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .no-data strong {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+
+  code {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--purple);
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Header -->
+  <header>
+    <div class="header-left">
+      <h1>❤ Heart Rate Monitor</h1>
+      <p>Robust real-time BPM · Data loss recovery · Emergency detection</p>
+    </div>
+    <div class="conn-dot">
+      <div class="dot" id="conn-dot"></div>
+      <span id="conn-label">connecting…</span>
+    </div>
+  </header>
+
+  <!-- No data state -->
+  <div class="no-data" id="no-data-msg">
+    <strong>Waiting for server…</strong>
+    Make sure <code>server.py</code> is running on <code>localhost:8000</code>,<br>
+    then start <code>generator.py</code> to begin streaming data.
+  </div>
+
+  <!-- Main content (hidden until data arrives) -->
+  <div id="main-content" style="display:none">
+
+    <!-- Status bar -->
+    <div class="status-bar" id="status-bar">
+      <div class="status-icon" id="status-icon">💚</div>
+      <div class="status-text">
+        <div class="status-title" id="status-title">Normal</div>
+        <div class="status-desc" id="status-desc">All readings within safe range</div>
+      </div>
+      <div class="status-badge badge-NORMAL" id="status-badge">NORMAL</div>
+    </div>
+
+    <!-- Metric cards -->
+    <div class="metrics">
+      <div class="card">
+        <div class="card-label">Current BPM</div>
+        <div class="card-val" id="m-bpm" style="color:var(--green)">—</div>
+        <div class="card-sub" id="m-bpm-sub">beats / min</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Packet loss</div>
+        <div class="card-val" id="m-loss" style="color:var(--purple)">—</div>
+        <div class="card-sub">of total packets</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Recovered pts</div>
+        <div class="card-val" id="m-recv" style="color:var(--purple)">—</div>
+        <div class="card-sub">moving avg fill</div>
+      </div>
+      <div class="card">
+        <div class="card-label">High streak</div>
+        <div class="card-val" id="m-streak" style="color:var(--yellow)">—</div>
+        <div class="card-sub">consecutive readings</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Total points</div>
+        <div class="card-val" id="m-total" style="color:var(--muted)">—</div>
+        <div class="card-sub">since session start</div>
+      </div>
+    </div>
+
+    <!-- Chart -->
+    <div class="chart-section">
+      <div class="chart-header">
+        <div class="chart-title">BPM time series — original vs recovered</div>
+        <div class="legend">
+          <div class="leg"><div class="leg-line" style="background:var(--green)"></div>Raw BPM</div>
+          <div class="leg"><div class="leg-line" style="background:var(--purple); border-top: 2px dashed var(--purple); height:0"></div>Recovered</div>
+          <div class="leg"><div class="leg-dot" style="background:var(--red);opacity:0.7"></div>Emergency</div>
+          <div class="leg"><div class="leg-line" style="background:var(--yellow); opacity:0.6"></div>Warn threshold</div>
+          <div class="leg"><div class="leg-line" style="background:var(--red); opacity:0.6"></div>Emer threshold</div>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="bpmChart"
+          role="img"
+          aria-label="BPM 실시간 시계열 차트. 원본 데이터, 복구된 데이터, 경고 및 비상 임계값을 표시합니다.">
+          실시간 심박수(BPM) 시계열 차트
+        </canvas>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls-section">
+      <div class="controls-title">Simulation parameters (client-side preview)</div>
+      <div class="controls-grid">
+        <div class="ctrl">
+          <div class="ctrl-row">Warning threshold <span id="cv-warn">120</span></div>
+          <input type="range" id="sl-warn" min="80" max="155" value="120" step="1">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row">Emergency threshold <span id="cv-emer">160</span></div>
+          <input type="range" id="sl-emer" min="135" max="200" value="160" step="1">
+        </div>
+      </div>
+      <p style="font-size:10px; color:var(--muted); margin-top:10px;">
+        ※ These override display thresholds only. Restart <code>server.py</code> to change server-side logic.
+      </p>
+    </div>
+
+    <!-- Event log -->
+    <div class="log-section">
+      <div class="log-title">Event log — last 15 packets</div>
+      <table class="log-table">
+        <thead>
+          <tr>
+            <th>Time (s)</th>
+            <th>Raw BPM</th>
+            <th>Recovered BPM</th>
+            <th>Type</th>
+            <th>Decision</th>
+          </tr>
+        </thead>
+        <tbody id="log-body"></tbody>
+      </table>
+    </div>
+
+  </div><!-- /main-content -->
+</div><!-- /shell -->
+
+<script>
+const API = 'http://localhost:8000';
+const MAX_PTS = 80;
+
+let warnT = 120;
+let emerT = 160;
+let chartInited = false;
+let bpmChart = null;
+
+const labels   = [];
+const rawArr   = [];
+const recArr   = [];
+const rawColors = [];
+const recColors = [];
+
+/* ── Chart init ─────────────────────────── */
+function initChart() {
+  const ctx = document.getElementById('bpmChart').getContext('2d');
+  bpmChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Raw BPM',
+          data: rawArr,
+          borderColor: '#2ecc8f',
+          borderWidth: 2,
+          pointRadius: 3,
+          pointBackgroundColor: rawColors,
+          pointBorderColor: rawColors,
+          spanGaps: false,
+          tension: 0.38,
+          fill: false,
+        },
+        {
+          label: 'Recovered BPM',
+          data: recArr,
+          borderColor: '#8b7cf8',
+          borderWidth: 1.5,
+          borderDash: [5, 4],
+          pointRadius: recColors.map(() => 5),
+          pointBackgroundColor: recColors,
+          pointBorderColor: recColors,
+          pointStyle: recColors.map(() => 'triangle'),
+          spanGaps: true,
+          tension: 0.38,
+          fill: false,
+        },
+        {
+          label: 'Warning',
+          data: labels.map(() => warnT),
+          borderColor: 'rgba(240,180,41,0.55)',
+          borderWidth: 1,
+          borderDash: [6, 5],
+          pointRadius: 0,
+          fill: false,
+        },
+        {
+          label: 'Emergency',
+          data: labels.map(() => emerT),
+          borderColor: 'rgba(232,64,64,0.55)',
+          borderWidth: 1,
+          borderDash: [6, 5],
+          pointRadius: 0,
+          fill: false,
+        },
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 300 },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#181c22',
+          borderColor: 'rgba(255,255,255,0.1)',
+          borderWidth: 1,
+          titleColor: '#e8eaf0',
+          bodyColor: '#7a8090',
+          callbacks: {
+            label: ctx => {
+              const v = ctx.raw;
+              if (v === null || v === undefined) return 'Lost packet';
+              return ctx.dataset.label + ': ' + v.toFixed(1) + ' BPM';
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#7a8090', font: { family: "'DM Mono'", size: 10 }, maxTicksLimit: 12 },
+          grid:  { color: 'rgba(255,255,255,0.05)' },
+        },
+        y: {
+          min: 40, max: 230,
+          ticks: {
+            color: '#7a8090',
+            font: { family: "'DM Mono'", size: 10 },
+            callback: v => v + ' bpm',
+          },
+          grid: { color: 'rgba(255,255,255,0.05)' },
+        }
+      }
+    }
+  });
+  chartInited = true;
+}
+
+/* ── Helpers ────────────────────────────── */
+function statusMeta(s) {
+  if (s === 'EMERGENCY') return { icon:'🚨', title:'Emergency detected', desc:'BPM exceeded emergency threshold for 5+ consecutive readings', color:'var(--red)' };
+  if (s === 'WARNING')   return { icon:'⚠️',  title:'Warning',           desc:'BPM elevated above warning threshold',                        color:'var(--yellow)' };
+  return                        { icon:'💚', title:'Normal',            desc:'All readings within safe range',                              color:'var(--green)' };
+}
+
+function push(label, raw, rec, rawCol, recCol) {
+  labels.push(label);
+  rawArr.push(raw);
+  recArr.push(rec);
+  rawColors.push(rawCol);
+  recColors.push(recCol === null ? 'transparent' : recCol);
+
+  if (labels.length > MAX_PTS) {
+    labels.shift(); rawArr.shift(); recArr.shift(); rawColors.shift(); recColors.shift();
+  }
+}
+
+function updateThresholds() {
+  if (!bpmChart) return;
+  bpmChart.data.datasets[2].data = labels.map(() => warnT);
+  bpmChart.data.datasets[3].data = labels.map(() => emerT);
+}
+
+/* ── Poll server ────────────────────────── */
+let lastLen = 0;
+
+async function poll() {
+  try {
+    const res  = await fetch(API + '/history');
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    const records = data.data || [];
+    const consec  = data.consecutive_high || 0;
+
+    setConn(true);
+
+    if (records.length === 0) return;
+
+    document.getElementById('no-data-msg').style.display = 'none';
+    document.getElementById('main-content').style.display = 'block';
+
+    if (!chartInited) initChart();
+
+    // Only push new records
+    const newRecs = records.slice(lastLen);
+    lastLen = records.length;
+
+    newRecs.forEach(r => {
+      const lbl = r.timestamp + 's';
+      const isRec = r.is_recovered;
+      const bpm = r.recovered;
+      const raw = r.bpm;
+
+      let bpmColor;
+      if (bpm >= emerT) bpmColor = '#e84040';
+      else if (bpm >= warnT) bpmColor = '#f0b429';
+      else bpmColor = '#2ecc8f';
+
+      push(
+        lbl,
+        raw,
+        isRec ? bpm : bpm,
+        isRec ? 'rgba(255,255,255,0)' : bpmColor,
+        isRec ? '#8b7cf8' : null
+      );
+    });
+
+    updateThresholds();
+    bpmChart.data.datasets[1].pointRadius = recColors.map(c => c === 'transparent' ? 0 : 5);
+    bpmChart.data.datasets[1].pointStyle  = recColors.map(() => 'triangle');
+    bpmChart.update('none');
+
+    // Metrics
+    const latest = records[records.length - 1];
+    const curBPM = latest.recovered;
+    const curStatus = latest.status;
+    const total = records.length;
+    const lostCount = records.filter(r => r.bpm === null).length;
+    const recCount  = records.filter(r => r.is_recovered).length;
+
+    const meta = statusMeta(curStatus);
+
+    // BPM card
+    let bpmCol = curBPM >= emerT ? 'var(--red)' : curBPM >= warnT ? 'var(--yellow)' : 'var(--green)';
+    document.getElementById('m-bpm').textContent = curBPM.toFixed(1);
+    document.getElementById('m-bpm').style.color = bpmCol;
+    document.getElementById('m-bpm-sub').textContent = latest.is_recovered ? 'recovered (interpolated)' : 'raw measurement';
+
+    document.getElementById('m-loss').textContent   = (lostCount / total * 100).toFixed(1) + '%';
+    document.getElementById('m-recv').textContent   = recCount;
+    document.getElementById('m-streak').textContent = consec;
+    document.getElementById('m-streak').style.color = consec >= 3 ? 'var(--red)' : consec >= 1 ? 'var(--yellow)' : 'var(--muted)';
+    document.getElementById('m-total').textContent  = total;
+
+    // Status bar
+    const bar = document.getElementById('status-bar');
+    bar.style.borderColor = meta.color;
+    document.getElementById('status-icon').textContent  = meta.icon;
+    document.getElementById('status-title').textContent = meta.title;
+    document.getElementById('status-desc').textContent  = meta.desc;
+    const badge = document.getElementById('status-badge');
+    badge.textContent  = curStatus;
+    badge.className    = 'status-badge badge-' + curStatus;
+
+    // Event log
+    const tbody = document.getElementById('log-body');
+    tbody.innerHTML = '';
+    const recent = records.slice(-15).reverse();
+    recent.forEach(r => {
+      const isRec = r.is_recovered;
+      const bpm   = r.recovered;
+      let decColor = bpm >= emerT ? 'var(--red)' : bpm >= warnT ? 'var(--yellow)' : 'var(--green)';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${r.timestamp}s</td>
+        <td>${r.bpm !== null ? r.bpm.toFixed(1) : '<span style="color:var(--muted)">— lost —</span>'}</td>
+        <td>${bpm.toFixed(1)}</td>
+        <td>${isRec
+              ? '<span class="tag tag-recv">Recovered</span>'
+              : r.bpm !== null
+                ? '<span class="tag tag-orig">Original</span>'
+                : '<span class="tag tag-lost">Lost</span>'}</td>
+        <td style="color:${decColor}; font-weight:500">${r.status}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+  } catch(e) {
+    setConn(false);
+  }
+}
+
+function setConn(ok) {
+  const dot = document.getElementById('conn-dot');
+  const lbl = document.getElementById('conn-label');
+  if (ok) { dot.className = 'dot live'; lbl.textContent = 'live'; }
+  else     { dot.className = 'dot error'; lbl.textContent = 'server offline'; }
+}
+
+/* ── Slider controls ────────────────────── */
+document.getElementById('sl-warn').addEventListener('input', function() {
+  warnT = +this.value;
+  document.getElementById('cv-warn').textContent = this.value;
+  updateThresholds();
+  if (bpmChart) bpmChart.update('none');
+});
+document.getElementById('sl-emer').addEventListener('input', function() {
+  emerT = +this.value;
+  document.getElementById('cv-emer').textContent = this.value;
+  updateThresholds();
+  if (bpmChart) bpmChart.update('none');
+});
+
+/* ── Start polling ──────────────────────── */
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>
