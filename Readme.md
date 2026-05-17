@@ -33,12 +33,14 @@
 ### Installation & Run (Windows)
 1. Clone the repository:
    ```bash
-   git clone [https://github.com/jimmy5946-ux/ICT_Project.git](https://github.co
-cd ICT_Project
+   git clone https://github.com/jimmy5946-ux/ICT_Project.git
+
    ```
 
 2. Run the system using the batch script:
-   ```bash
+   ```
+   bash
+   
    run_all.bat
    ```
    *This will automatically set up the virtual environment, install dependencies, and run both the Edge (`generator.py`) and Central (`server.py`) nodes in separate terminals.*
