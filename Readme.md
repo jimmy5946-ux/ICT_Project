@@ -33,8 +33,8 @@
 ### Installation & Run (Windows)
 1. Clone the repository:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/robust-heart-rate-monitor.git
-   cd robust-heart-rate-monitor
+   git clone [https://github.com/jimmy5946-ux/ICT_Project.git](https://github.co
+cd ICT_Project
    ```
 
 2. Run the system using the batch script:
