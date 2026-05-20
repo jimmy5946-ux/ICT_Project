@@ -1,0 +1,13 @@
+[Data Directory Information]
+
+1. Purpose of this directory:
+   - This directory is created to satisfy the requested project structure guidelines.
+
+2. Why this directory is empty:
+   - This system is designed as an "End-to-End Real-Time Data Pipeline" (실시간 데이터 파이프라인).
+   - Heart rate data (BPM) is synthetically generated on the fly by 'src/generator.py' (Edge Node).
+   - The generated data is transmitted via HTTP POST requests and processed in real-time by 'src/server.py' (Central Node).
+   - Therefore, the system operates completely in-memory to minimize latency, meaning no static raw data files are stored or required in this directory during normal operations.
+
+3. Logged History Endpoint:
+   - Instead of static files, the real-time data log is accessible dynamically via the server's history endpoint: http://localhost:8000/history
